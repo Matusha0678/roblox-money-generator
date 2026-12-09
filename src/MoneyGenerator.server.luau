@@ -30,15 +30,17 @@ type Plot = {
 }
 
 local CONFIG = {
-	DATASTORE_NAME = "MoneyGen_v1",
 	START_CASH = 25,
 	MAX_LEVEL = 25,
 	UPGRADE_PRICE_MULT = 1.6,
 	INCOME_PER_LEVEL = 0.5, -- +50% of base income per level above 1
-	AUTOSAVE_EVERY = 60,
+
 	PLOT_COUNT = 6,
 	PLOT_SIZE = 60,
 	PLOT_GAP = 16,
+
+	DATASTORE_NAME = "MoneyGen_v1",
+	AUTOSAVE_EVERY = 60,
 	SAVE_RETRIES = 3,
 }
 
@@ -52,22 +54,7 @@ local GENERATORS: { GeneratorDef } = {
 	{ name = "Gold Mine", price = 60000, income = 1500, color = Color3.fromRGB(255, 200, 40), height = 9 },
 }
 
--- GetDataStore throws in unpublished places and would kill the whole script
-local store: DataStore? = nil
-do
-	local ok, result = pcall(function()
-		return DataStoreService:GetDataStore(CONFIG.DATASTORE_NAME)
-	end)
-	if ok then
-		store = result
-	else
-		warn("[MoneyGen] DataStore unavailable: " .. tostring(result))
-	end
-end
-
 local sessionData: { [Player]: SaveData } = {}
--- never save after a failed load, it would overwrite the real save with defaults
-local loadFailed: { [Player]: boolean } = {}
 local playerPlot: { [Player]: Plot } = {}
 local plots: { Plot } = {}
 
@@ -225,6 +212,22 @@ local function buildMap()
 		spawnLocation.Parent = Workspace
 	end
 end
+
+-- GetDataStore throws in unpublished places and would kill the whole script
+local store: DataStore? = nil
+do
+	local ok, result = pcall(function()
+		return DataStoreService:GetDataStore(CONFIG.DATASTORE_NAME)
+	end)
+	if ok then
+		store = result
+	else
+		warn("[MoneyGen] DataStore unavailable: " .. tostring(result))
+	end
+end
+
+-- never save after a failed load, it would overwrite the real save with defaults
+local loadFailed: { [Player]: boolean } = {}
 
 local function defaultData(): SaveData
 	return { cash = CONFIG.START_CASH, gens = {}, version = 1 }
