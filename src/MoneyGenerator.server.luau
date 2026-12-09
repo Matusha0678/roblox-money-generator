@@ -1,5 +1,4 @@
 --!strict
--- Тайкон "генератор денег". Скрипт сам строит карту, кидать в ServerScriptService пустого плейса.
 
 local Players = game:GetService("Players")
 local DataStoreService = game:GetService("DataStoreService")
@@ -8,14 +7,14 @@ local Workspace = game:GetService("Workspace")
 type GeneratorDef = {
 	name: string,
 	price: number,
-	income: number, -- в секунду, на 1 уровне
+	income: number, -- per second at level 1
 	color: Color3,
-	height: number, -- чисто визуально, чем дороже тем выше
+	height: number,
 }
 
 type SaveData = {
 	cash: number,
-	gens: { [string]: number }, -- ключи строками, DataStore не любит массивы с дырками
+	gens: { [string]: number }, -- string keys, DataStore can't store sparse arrays
 	version: number,
 }
 
@@ -34,8 +33,8 @@ local CONFIG = {
 	DATASTORE_NAME = "MoneyGen_v1",
 	START_CASH = 25,
 	MAX_LEVEL = 25,
-	UPGRADE_PRICE_MULT = 1.6, -- во сколько раз дорожает каждый следующий апгрейд
-	INCOME_PER_LEVEL = 0.5, -- +50% к базовому доходу за каждый уровень после первого
+	UPGRADE_PRICE_MULT = 1.6,
+	INCOME_PER_LEVEL = 0.5, -- +50% of base income per level above 1
 	AUTOSAVE_EVERY = 60,
 	PLOT_COUNT = 6,
 	PLOT_SIZE = 60,
@@ -43,7 +42,7 @@ local CONFIG = {
 	SAVE_RETRIES = 3,
 }
 
--- индекс в таблице = номер слота на плоте. цены подбирал на глаз
+-- index in this table = slot number on the plot
 local GENERATORS: { GeneratorDef } = {
 	{ name = "Копилка", price = 10, income = 1, color = Color3.fromRGB(255, 170, 190), height = 3 },
 	{ name = "Лимонадная", price = 75, income = 5, color = Color3.fromRGB(255, 230, 90), height = 4 },
@@ -53,8 +52,7 @@ local GENERATORS: { GeneratorDef } = {
 	{ name = "Золотой рудник", price = 60000, income = 1500, color = Color3.fromRGB(255, 200, 40), height = 9 },
 }
 
--- в неопубликованном плейсе GetDataStore сразу кидает ошибку и скрипт умирает целиком,
--- поэтому через pcall. store = nil значит играем без сохранений
+-- GetDataStore throws in unpublished places and would kill the whole script
 local store: DataStore? = nil
 do
 	local ok, result = pcall(function()
@@ -68,15 +66,13 @@ do
 end
 
 local sessionData: { [Player]: SaveData } = {}
--- если загрузка упала, то сохранять НЕЛЬЗЯ, а то затрём нормальный сейв пустым
+-- never save after a failed load, it would overwrite the real save with defaults
 local loadFailed: { [Player]: boolean } = {}
 local playerPlot: { [Player]: Plot } = {}
 local plots: { Plot } = {}
 
--- Touched стреляет десятки раз в секунду
 local lastPadTouch: { [Player]: number } = {}
 
--- 1234567 -> "$1.23M"
 local function formatMoney(n: number): string
 	local suffixes = { "", "K", "M", "B", "T", "Qa" }
 	local i = 1
@@ -87,7 +83,7 @@ local function formatMoney(n: number): string
 	if i == 1 then
 		return "$" .. tostring(math.floor(n))
 	end
-	-- 1.50 -> 1.5, 2.00 -> 2
+	-- strip trailing zeros: 1.50 -> 1.5
 	local s = string.format("%.2f", n):gsub("%.?0+$", "")
 	return "$" .. s .. suffixes[i]
 end
@@ -97,7 +93,7 @@ local function getIncome(def: GeneratorDef, level: number): number
 end
 
 local function getUpgradeCost(def: GeneratorDef, level: number): number
-	-- level это текущий уровень, считаем цену перехода на следующий
+	-- cost of going from `level` to `level + 1`
 	return math.floor(def.price * CONFIG.UPGRADE_PRICE_MULT ^ level)
 end
 
@@ -166,7 +162,7 @@ local function createPlot(index: number, origin: Vector3): Plot
 		Parent = model,
 	})
 	local gui = Instance.new("SurfaceGui")
-	gui.Face = Enum.NormalId.Back -- Front смотрит наружу плота
+	gui.Face = Enum.NormalId.Back -- Front faces away from the plot
 	gui.Parent = signPost
 	local signLabel = Instance.new("TextLabel")
 	signLabel.Size = UDim2.fromScale(1, 1)
@@ -177,7 +173,6 @@ local function createPlot(index: number, origin: Vector3): Plot
 	signLabel.Text = "Свободно"
 	signLabel.Parent = gui
 
-	-- 2 ряда по 3
 	local pads: { BasePart } = {}
 	for slot = 1, #GENERATORS do
 		local col = (slot - 1) % 3
@@ -235,13 +230,12 @@ local function defaultData(): SaveData
 	return { cash = CONFIG.START_CASH, gens = {}, version = 1 }
 end
 
--- в сторе может лежать что угодно: старый формат, ручные правки
 local function sanitize(raw: any): SaveData
 	local data = defaultData()
 	if type(raw) ~= "table" then
 		return data
 	end
-	if type(raw.cash) == "number" and raw.cash == raw.cash then -- NaN
+	if type(raw.cash) == "number" and raw.cash == raw.cash then -- NaN check
 		data.cash = math.max(0, raw.cash)
 	end
 	if type(raw.gens) == "table" then
@@ -480,7 +474,7 @@ local function claimPlot(player: Player): Plot?
 			return plot
 		end
 	end
-	return nil -- не случится, если PLOT_COUNT >= MaxPlayers
+	return nil
 end
 
 local function onCharacterAdded(player: Player, character: Model)
@@ -489,12 +483,12 @@ local function onCharacterAdded(player: Player, character: Model)
 		return
 	end
 	character:WaitForChild("HumanoidRootPart", 5)
-	task.wait() -- один кадр, иначе спавнлокейшн перебивает позицию
+	task.wait() -- otherwise the SpawnLocation overrides the pivot
 	character:PivotTo(plot.spawnCFrame)
 end
 
 local function onPlayerAdded(player: Player)
-	-- leaderstats - строка а не число, чтобы показывать 1.5K вместо 1500
+	-- StringValue so the leaderboard shows 1.5K instead of 1500
 	local stats = Instance.new("Folder")
 	stats.Name = "leaderstats"
 	local cash = Instance.new("StringValue")
@@ -509,7 +503,7 @@ local function onPlayerAdded(player: Player)
 
 	local data = loadData(player)
 	if not player.Parent then
-		return -- вышел пока грузились данные
+		return -- left while the data was loading
 	end
 	if not data then
 		loadFailed[player] = true
@@ -577,7 +571,7 @@ setupPads()
 
 Players.PlayerAdded:Connect(onPlayerAdded)
 Players.PlayerRemoving:Connect(onPlayerRemoving)
--- в студии игрок бывает быстрее скрипта
+-- in Studio the player can join before this script runs
 for _, p in Players:GetPlayers() do
 	task.spawn(onPlayerAdded, p)
 end
@@ -585,7 +579,7 @@ end
 task.spawn(incomeLoop)
 task.spawn(autosaveLoop)
 
--- у BindToClose ~30 сек, дальше сервер убивают
+-- BindToClose gets ~30s before the server is killed
 game:BindToClose(function()
 	local pending = 0
 	for player in sessionData do
