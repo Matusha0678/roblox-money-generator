@@ -44,12 +44,12 @@ local CONFIG = {
 
 -- index in this table = slot number on the plot
 local GENERATORS: { GeneratorDef } = {
-	{ name = "Копилка", price = 10, income = 1, color = Color3.fromRGB(255, 170, 190), height = 3 },
-	{ name = "Лимонадная", price = 75, income = 5, color = Color3.fromRGB(255, 230, 90), height = 4 },
-	{ name = "Банкомат", price = 400, income = 20, color = Color3.fromRGB(120, 200, 255), height = 5 },
-	{ name = "Майнинг-ферма", price = 2000, income = 80, color = Color3.fromRGB(120, 255, 160), height = 6 },
-	{ name = "Печатный станок", price = 10000, income = 350, color = Color3.fromRGB(80, 160, 90), height = 7 },
-	{ name = "Золотой рудник", price = 60000, income = 1500, color = Color3.fromRGB(255, 200, 40), height = 9 },
+	{ name = "Piggy Bank", price = 10, income = 1, color = Color3.fromRGB(255, 170, 190), height = 3 },
+	{ name = "Lemonade Stand", price = 75, income = 5, color = Color3.fromRGB(255, 230, 90), height = 4 },
+	{ name = "ATM", price = 400, income = 20, color = Color3.fromRGB(120, 200, 255), height = 5 },
+	{ name = "Mining Rig", price = 2000, income = 80, color = Color3.fromRGB(120, 255, 160), height = 6 },
+	{ name = "Money Printer", price = 10000, income = 350, color = Color3.fromRGB(80, 160, 90), height = 7 },
+	{ name = "Gold Mine", price = 60000, income = 1500, color = Color3.fromRGB(255, 200, 40), height = 9 },
 }
 
 -- GetDataStore throws in unpublished places and would kill the whole script
@@ -61,7 +61,7 @@ do
 	if ok then
 		store = result
 	else
-		warn("[MoneyGen] DataStore недоступен: " .. tostring(result))
+		warn("[MoneyGen] DataStore unavailable: " .. tostring(result))
 	end
 end
 
@@ -170,7 +170,7 @@ local function createPlot(index: number, origin: Vector3): Plot
 	signLabel.TextScaled = true
 	signLabel.Font = Enum.Font.GothamBold
 	signLabel.TextColor3 = Color3.new(1, 1, 1)
-	signLabel.Text = "Свободно"
+	signLabel.Text = "Unclaimed"
 	signLabel.Parent = gui
 
 	local pads: { BasePart } = {}
@@ -294,15 +294,15 @@ local updateCashDisplay: (player: Player) -> ()
 local function refreshGeneratorLabel(model: Model, def: GeneratorDef, level: number)
 	local label = model:FindFirstChild("Info", true) :: TextLabel?
 	if label then
-		label.Text = ("%s  •  ур. %d\n+%s/сек"):format(def.name, level, formatMoney(getIncome(def, level)))
+		label.Text = ("%s  •  Lv. %d\n+%s/s"):format(def.name, level, formatMoney(getIncome(def, level)))
 	end
 	local prompt = model:FindFirstChildWhichIsA("ProximityPrompt", true)
 	if prompt then
 		if level >= CONFIG.MAX_LEVEL then
-			prompt.ActionText = "Макс. уровень"
+			prompt.ActionText = "Max level"
 			prompt.Enabled = false
 		else
-			prompt.ActionText = "Улучшить (" .. formatMoney(getUpgradeCost(def, level)) .. ")"
+			prompt.ActionText = "Upgrade (" .. formatMoney(getUpgradeCost(def, level)) .. ")"
 		end
 	end
 end
@@ -400,7 +400,7 @@ local function resetPlot(plot: Plot)
 		end
 	end
 	plot.owner = nil
-	plot.sign.Text = "Свободно"
+	plot.sign.Text = "Unclaimed"
 end
 
 local function tryBuy(player: Player, plot: Plot, slot: number)
@@ -508,7 +508,7 @@ local function onPlayerAdded(player: Player)
 	if not data then
 		loadFailed[player] = true
 		data = defaultData()
-		warn("[MoneyGen] " .. player.Name .. " играет без сохранения, DataStore недоступен")
+		warn("[MoneyGen] " .. player.Name .. " is playing without saves, DataStore unavailable")
 	end
 	sessionData[player] = data :: SaveData
 
@@ -595,4 +595,4 @@ game:BindToClose(function()
 	end
 end)
 
-print("[MoneyGen] сервер запущен, плотов:", #plots)
+print("[MoneyGen] server started, plots:", #plots)
